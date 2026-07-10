@@ -10,7 +10,7 @@ All namespaces correspond exactly to the actual directory structure of the code 
 
 Stokesim is object oriented. The attributes of each individual class are always organized into the following semantic groups (denoted in the code by Doxygen comments):
 
-- **Provided**: Immutable variables that replicate the information obtained from the constructor arguments. For example, the [`Geoid`](https://github.com/Unitair-Autopilot/stokesim/blob/master/include/stokesim/physics/geoid.h) class must be provided with the semi-major axis and flattening factor in its constructor data, so these variables are stored as-is in the Provided attributes group. As we will see, the constructor generally just takes a YAML file, so the list of Provided attributes clarifies what data is expected to be in that YAML file.
+- **Provided**: Immutable variables that replicate the information obtained from the constructor arguments. For example, the [`Geoid`](https://github.com/Unitair-Autopilot/stokesim/blob/main/include/stokesim/physics/geoid.h) class must be provided with the semi-major axis and flattening factor in its constructor data, so these variables are stored as-is in the Provided attributes group. As we will see, the constructor generally just takes a YAML file, so the list of Provided attributes clarifies what data is expected to be in that YAML file.
 
 - **Derived**: Variables that are computed based on the Provided attributes or later calculations. For example, in some of its methods the Geoid class needs to know the semi-minor axis, which can be computed from the semi-major axis and flattening factor, but it would be inefficient to recompute it at every method call, so it is stored as a Derived attribute.
 
@@ -30,7 +30,7 @@ In the above diagram, each line represents a "container-contained" relationship.
 
 For example, from within a method of the `Body` class, we could reach the current integration timestep as `this->craft->world->clock.dt`. That is, any instance of `Body` (pointed to by `this`) has a pointer to the `Craft` that contains it (called `craft`), which has a pointer to the `World` that contains it (called `world`), which has a `Clock` attribute (called `clock`), which has a numeric attribute called `dt`.
 
-Some classes contain an arbitrary number of another class, like how a single `World` can contain many unique `Craft` instances. The diagram represents this generally, but the specific mechanism for this is the type `Dict` defined in [`common.h`](https://github.com/Unitair-Autopilot/stokesim/blob/master/include/stokesim/common.h) to be a `std::map` from a `std::string` to some class. So the diagram is implying that a `World` will have a `Dict` of `Craft` called `crafts`.
+Some classes contain an arbitrary number of another class, like how a single `World` can contain many unique `Craft` instances. The diagram represents this generally, but the specific mechanism for this is the type `Dict` defined in [`common.h`](https://github.com/Unitair-Autopilot/stokesim/blob/main/include/stokesim/common.h) to be a `std::map` from a `std::string` to some class. So the diagram is implying that a `World` will have a `Dict` of `Craft` called `crafts`.
 
 For a more user-oriented example, suppose your current program execution has access to a `World` object called `world`. You could reach the center-of-mass position of a `Craft` named `"cool_plane"` as `world.crafts.at("cool_plane").body.pos`. That is, `world` being an instance of `World` will have a `Dict` of `Craft` called `crafts` with key `"cool_plane"` corresponding to a `Craft` value that has a `Body` called `body` with a numeric attribute called `pos`.
 
@@ -42,14 +42,14 @@ At this point you should get the gist of how the code is organized and how data 
 
 All of the classes in the stokesim tree have private constructors except the `Simulator` class. However, each class declares its container to be a friend (in the C++ sense). This means that only `Simulator` can construct instances of `Clock`, `Env`, and `Craft`, while only `Env` can construct instances of `Geoid`, `Atmos`, and `Magneto`, and so forth. The end result is that the entire tree of objects branching from a single `Simulator` can only be constructed all at once, from top to bottom, in a depth-first fashion. For example, it is not possible to construct *just* a `Craft` in isolation. This restriction makes sense because in general, any of the methods in `Craft` can use their object's `world` pointer to climb the tree for some other necessary data. If the rest of the tree doesn't exist, that would be nonsense, so stokesim enforces its existence.
 
-So what is needed to construct a `Simulator`? Well, if we look at [`simulator.h`](https://github.com/Unitair-Autopilot/stokesim/blob/master/include/stokesim/simulator.h), we see the following under the Provided attribute group:
+So what is needed to construct a `Simulator`? Well, if we look at [`simulator.h`](https://github.com/Unitair-Autopilot/stokesim/blob/main/include/stokesim/simulator.h), we see the following under the Provided attribute group:
 ```yaml
 bool const        realtime;
 Escal const       end_time;
 physics::World    world;
 ...
 ```
-So we can expect that the `Simulator` constructor requires at least a `bool`, an `Escal` (defined in [`common.h`](https://github.com/Unitair-Autopilot/stokesim/blob/master/include/stokesim/common.h)), and a `World`. But we won't be able to pass in a `World` since we cannot construct one. Instead, we must pass in all the things needed to construct a `World` so the `Simulator` can do it for us. If you look at the Provided group for `World`, you'll find that it needs some basic data types as well as a `Clock`, `Env`, and `Dict` of `Craft`. You'll end up recursing your way down the stokesim tree compiling a long list of what is necessary to construct the *entire* stokesim tree.
+So we can expect that the `Simulator` constructor requires at least a `bool`, an `Escal` (defined in [`common.h`](https://github.com/Unitair-Autopilot/stokesim/blob/main/include/stokesim/common.h)), and a `World`. But we won't be able to pass in a `World` since we cannot construct one. Instead, we must pass in all the things needed to construct a `World` so the `Simulator` can do it for us. If you look at the Provided group for `World`, you'll find that it needs some basic data types as well as a `Clock`, `Env`, and `Dict` of `Craft`. You'll end up recursing your way down the stokesim tree compiling a long list of what is necessary to construct the *entire* stokesim tree.
 
 Meanwhile, the `Simulator` constructor takes just one argument: a `YAML::Node` called `config`. The structure of the YAML data should have a 1:1 correspondence with the stokesim tree of Provided attributes. Here is a pseudo-example of a YAML file that encodes the data that should be in `config`:
 
@@ -93,11 +93,11 @@ The `Simulator` constructor will read the data it personally needs from this YAM
 
 Say you want to run a simulation with 200 different `Craft` objects having some attributes in common but some different. It would be very tedious to write the above YAML file by hand, so it is recommended that you script its generation. Python is probably the best choice for this, being as it is so friendly with YAML. In the `config/` directory you will notice executables with the extension `.gen`. Anything with the `.gen` extension in `config/` will be executed when `cmake` is invoked, but of course you could execute them manually any time. All they do is write a `.yml` file which can then be used for a `Simulator`. Being as many things are consistent across scenarios (like parameters specific to the Earth), reusable portions of the overall config generation scripts are broken-out into the directory `config/models/`. This workflow is just a suggestion though. How you get the YAML data from your head to the `Simulator` constructor is totally up to you.
 
-The YAML data configures everything about the initial simulation state, from atmospheric parameter values to the initial states of all the robots. In essence, it describes a *scenario*. You then construct a `Simulator` object with this scenario, call its `simulate()` method, and you're done. This is actually all [`main.cpp`](https://github.com/Unitair-Autopilot/stokesim/blob/master/source/main.cpp) (which compiles to the executable `stokesim`) really does. It takes as a shell argument the name of a YAML file that has your desired scenario, loads it via yaml-cpp, constructs a `Simulator` with it, and calls `simulator.simulate()`. At that point the simulator has the main loop and does its thing until the termination criteria (remember `end_time`?) is met or something external triggers a kill. (Under the hood, the simulator is just successively and recursively calling the `update` method of each node in the tree).
+The YAML data configures everything about the initial simulation state, from atmospheric parameter values to the initial states of all the robots. In essence, it describes a *scenario*. You then construct a `Simulator` object with this scenario, call its `simulate()` method, and you're done. This is actually all [`main.cpp`](https://github.com/Unitair-Autopilot/stokesim/blob/main/source/main.cpp) (which compiles to the executable `stokesim`) really does. It takes as a shell argument the name of a YAML file that has your desired scenario, loads it via yaml-cpp, constructs a `Simulator` with it, and calls `simulator.simulate()`. At that point the simulator has the main loop and does its thing until the termination criteria (remember `end_time`?) is met or something external triggers a kill. (Under the hood, the simulator is just successively and recursively calling the `update` method of each node in the tree).
 
 But generally, we don't just want to run a simulation. We want to interact with it! That includes even recording intermediate results, say to make a log file of all the craft positions over time. For this we need something that runs interwoven with simulator solution advances. Such programs are referred to here as plugins.
 
-In [`plugin.h`](https://github.com/Unitair-Autopilot/stokesim/blob/master/include/stokesim/io/plugin.h) an abstract base class called `Plugin` is declared. Classes that derive from `Plugin` must implement two pure virtual functions: `configure` and `work`. The `configure` function will get called once at the beginning of the simulation, and the `work` function will be called throughout the simulation at a specified frequency. In the diagram below, the plugin happens to be running at 1/(4dt) Hz.
+In [`plugin.h`](https://github.com/Unitair-Autopilot/stokesim/blob/main/include/stokesim/io/plugin.h) an abstract base class called `Plugin` is declared. Classes that derive from `Plugin` must implement two pure virtual functions: `configure` and `work`. The `configure` function will get called once at the beginning of the simulation, and the `work` function will be called throughout the simulation at a specified frequency. In the diagram below, the plugin happens to be running at 1/(4dt) Hz.
 
 [[media/sim_timeline.png]]
 
@@ -123,7 +123,7 @@ plugins:
     ...
 ```
 
-When the `Simulator` goes to construct the plugin named "cool_plane_logger", it will dynamically link to the library `logger.so` where it is assumed you have defined a `Plugin`-derived class (probably named `Logger`). It will try to call a function called `create()` that should return a pointer to a `Plugin` (specifically, a `Logger` instance). In [`plugin.h`](https://github.com/Unitair-Autopilot/stokesim/blob/master/include/stokesim/io/plugin.h) there is a macro `EXPORT_AS_PLUGIN(CLASS)` that ensures the `create()` function stokesim needs will be there. To clarify, this is what the source that compiles to `logger.so` might look like:
+When the `Simulator` goes to construct the plugin named "cool_plane_logger", it will dynamically link to the library `logger.so` where it is assumed you have defined a `Plugin`-derived class (probably named `Logger`). It will try to call a function called `create()` that should return a pointer to a `Plugin` (specifically, a `Logger` instance). In [`plugin.h`](https://github.com/Unitair-Autopilot/stokesim/blob/main/include/stokesim/io/plugin.h) there is a macro `EXPORT_AS_PLUGIN(CLASS)` that ensures the `create()` function stokesim needs will be there. To clarify, this is what the source that compiles to `logger.so` might look like:
 
 ```cpp
 // logger.cpp which will be compiled to logger.so
@@ -142,7 +142,7 @@ class Logger : public stokesim::io::Plugin {
 EXPORT_AS_PLUGIN(Logger)
 ```
 
-Note that the attributes `bin_file` and `call_freq` are not declared in `Logger` because they come from `Plugin` since all plugins require them. For a full example, check out the actual [logger plugin](https://github.com/Unitair-Autopilot/stokesim/blob/master/plugins/logger/logger.cpp).
+Note that the attributes `bin_file` and `call_freq` are not declared in `Logger` because they come from `Plugin` since all plugins require them. For a full example, check out the actual [logger plugin](https://github.com/Unitair-Autopilot/stokesim/blob/main/plugins/logger/logger.cpp).
 
 The `configure` function will have access to all the YAML data under the corresponding plugin's name, as well as a constant reference to the initial `World` (in case any of the plugin's behavior depends on the initial state of the `World`). The `work` function takes a constant reference to the current `World` and returns a `Plugin::Output` which will be described shortly. From a plugin's perspective, the `World` is read-only. This is why it is okay that nearly all of stokesim's class' attributes are public.
 
@@ -216,7 +216,7 @@ Since actuators and sensors can be attached at arbitrary poses, there are a numb
 
 All sensors and actuators are positioned relative to the vehicle COM. However, it is recommended that in your vehicle model script you make the COM position relative to some known geometric entity and then express other positions measured relative to that point, minus the COM, so that the COM can be easily modified later.
 
-The pose of each surface is a 3D entity, but the surface itself is an infinitely thin sheet. The 1st and 2nd dimensions of its coordinate system are the dimensions along which the surface has size. The 3rd is always the surface-normal. The definitions of these dimensions relative to the main COM-centered FLU body coordinate system are described by the following attributes Provided to a [`Surface`](https://github.com/Unitair-Autopilot/stokesim/blob/master/include/stokesim/physics/actuator_types/surface.h),
+The pose of each surface is a 3D entity, but the surface itself is an infinitely thin sheet. The 1st and 2nd dimensions of its coordinate system are the dimensions along which the surface has size. The 3rd is always the surface-normal. The definitions of these dimensions relative to the main COM-centered FLU body coordinate system are described by the following attributes Provided to a [`Surface`](https://github.com/Unitair-Autopilot/stokesim/blob/main/include/stokesim/physics/actuator_types/surface.h),
 ```cpp
 Evec3 const origin; ///< Mounting point and origin of surface-coordinates in COM-coordinates
 Equat const orient0; ///< Trim orientation of surface-coordinates relative to COM-coordinates
@@ -224,7 +224,7 @@ Equat const orient0; ///< Trim orientation of surface-coordinates relative to CO
 
 Unlike thrusters, a surface's coordinate system's pose changes as it is actuated. It is a simple rotation about the `axis` attribute. The Derived attribute `orient` tells you the current rotation matrix that takes the surface coordinates to the COM-centered FLU body coordinate system.
 
-As an example, suppose we wanted to add a sweep-back angle to the left aileron in the front of the [example_quadwing model](https://github.com/Unitair-Autopilot/stokesim/blob/master/config/models/example_quadwing.py). We would modify the value of `orient0` in the dictionary `lailf` to be a slight rotation about the `z` direction. That would correspond to the following:
+As an example, suppose we wanted to add a sweep-back angle to the left aileron in the front of the [example_quadwing model](https://github.com/Unitair-Autopilot/stokesim/blob/main/config/models/example_quadwing.py). We would modify the value of `orient0` in the dictionary `lailf` to be a slight rotation about the `z` direction. That would correspond to the following:
 
 [[media/swept_wing.png]]
 
